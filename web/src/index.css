@@ -55,6 +55,7 @@ body {
   max-width: 1100px;
   width: 100%;
   margin: 0 auto;
+  overflow-x: hidden;
 }
 
 .card {
@@ -139,8 +140,15 @@ body {
   background: #fee2e2;
 }
 
+.table-scroll {
+  overflow-x: auto;
+  /* momentum scrolling on iOS Safari */
+  -webkit-overflow-scrolling: touch;
+}
+
 table {
   width: 100%;
+  min-width: 560px;
   border-collapse: collapse;
   font-size: 14px;
 }
@@ -170,6 +178,7 @@ tr.row-link:hover {
 
 .allocation-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 16px;
 }
@@ -191,6 +200,7 @@ tr.row-link:hover {
 
 .period-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   margin-bottom: 12px;
 }
@@ -251,4 +261,70 @@ tr.row-link:hover {
   padding: 40px;
   text-align: center;
   color: var(--muted);
+}
+
+@media (max-width: 640px) {
+  .topbar {
+    padding: 12px 16px;
+  }
+
+  .banner {
+    padding: 10px 16px;
+  }
+
+  .content {
+    padding: 12px;
+  }
+
+  .card {
+    padding: 14px;
+    border-radius: 10px;
+    margin-bottom: 14px;
+  }
+
+  .summary-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 14px;
+  }
+
+  .stat-value {
+    font-size: 20px;
+  }
+
+  .movers-grid {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+
+  .stats-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .stock-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+
+  .stock-header h1 {
+    font-size: 22px;
+  }
+
+  .tab-btn {
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+
+  th,
+  td {
+    padding: 8px 6px;
+    font-size: 13px;
+  }
+}
+
+@media (max-width: 400px) {
+  .summary-grid,
+  .stats-grid {
+    grid-template-columns: 1fr;
+  }
 }
