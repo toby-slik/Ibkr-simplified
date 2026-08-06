@@ -7,6 +7,7 @@ import {
   getPerformance,
   getSnapshot,
   getHistory,
+  getTransactions,
   SNAPSHOT_FIELDS,
 } from "../ibkr.js";
 
@@ -75,21 +76,47 @@ api.get("/allocation", async (req, res, next) => {
 
 function normalizePerformance(raw) {
   const navRow = raw?.nav?.data?.[0];
-  const returnsRow = raw?.cps?.data?.[0];
   const dates = raw?.nav?.dates || [];
   const navs = navRow?.navs || [];
 
-  const navSeries = dates.map((date, i) => ({ date, nav: navs[i] }));
+  // cps.returns is IBKR's time-weighted return series (cumulative from the
+  // period start), which correctly excludes the effect of deposits/
+  // withdrawals. Raw NAV includes those cash flows, so percentage changes
+  // must come from returns, not from diffing NAV directly — diffing NAV
+  // would count a deposit as investment gain.
+  const returnsRow = raw?.cps?.data?.[0];
+  const returns = returnsRow?.returns || [];
+
+  const navSeries = dates.map((date, i) => ({
+    date,
+    nav: navs[i],
+    returnPercent: returns[i] ?? null,
+  }));
   const last = navs.at(-1);
   const prev = navs.at(-2);
   const dayChangeAmount = last != null && prev != null ? last - prev : null;
-  const dayChangePercent = dayChangeAmount != null && prev ? dayChangeAmount / prev : null;
+
+  const rLast = returns.at(-1);
+  const rPrev = returns.at(-2);
+  const dayChangePercent =
+    rLast != null && rPrev != null ? (1 + rLast) / (1 + rPrev) - 1 : null;
+
+  // Cumulative from the requested period start (up to 1 year, IBKR's cap).
+  const past12MonthsReturnPercent = rLast ?? null;
+
+  const currentYear = String(new Date().getFullYear());
+  const ytdIndex = dates.findIndex((d) => d >= `${currentYear}0101`);
+  const rYtdStart = ytdIndex >= 0 ? returns[ytdIndex] : null;
+  const ytdReturnPercent =
+    rLast != null && rYtdStart != null ? (1 + rLast) / (1 + rYtdStart) - 1 : null;
 
   return {
     baseCurrency: navRow?.baseCurrency,
-    periodReturnPercent: returnsRow?.returns?.at(-1) ?? null,
+    inceptionDate: navRow?.startNAV?.date,
     dayChangeAmount,
     dayChangePercent,
+    ytdReturnPercent,
+    past12MonthsReturnPercent,
     navSeries,
   };
 }
@@ -160,4 +187,17 @@ api.get("/history/:conid", async (req, res, next) => {
 
 api.get("/fields", (req, res) => {
   res.json(SNAPSHOT_FIELDS);
+});
+
+api.get("/trades/:conid", async (req, res, next) => {
+  try {
+    const accountId = await resolveAccountId();
+    const raw = await getTransactions(accountId, Number(req.params.conid));
+    const buys = (raw?.transactions || [])
+      .filter((t) => t.type === "Buy")
+      .map((t) => ({ date: t.rawDate, price: t.pr, quantity: t.qty, amount: t.amt }));
+    res.json(buys);
+  } catch (err) {
+    next(err);
+  }
 });

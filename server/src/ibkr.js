@@ -53,6 +53,14 @@ export async function getPerformance(accountIds) {
   });
 }
 
+export async function getTransactions(accountId, conid, days = 730) {
+  return gatewayFetch("/pa/transactions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ acctIds: [accountId], conids: [conid], currency: "USD", days }),
+  });
+}
+
 // Field codes from IBKR's market data field list.
 export const SNAPSHOT_FIELDS = {
   lastPrice: "31",
@@ -91,13 +99,15 @@ export async function getSnapshot(conids, fields = Object.values(SNAPSHOT_FIELDS
   return best;
 }
 
+// Finest bar size the gateway allows for each period without erroring —
+// e.g. 1y accepts daily bars (250 points) rather than only weekly (53).
 const PERIOD_MAP = {
   "1d": { period: "1d", bar: "5min" },
-  "1w": { period: "1w", bar: "30min" },
+  "1w": { period: "1w", bar: "15min" },
   "1m": { period: "1m", bar: "1d" },
   ytd: { period: "ytd", bar: "1d" },
-  "1y": { period: "1y", bar: "1w" },
-  "5y": { period: "5y", bar: "1m" },
+  "1y": { period: "1y", bar: "1d" },
+  "5y": { period: "5y", bar: "1w" },
 };
 
 export async function getHistory(conid, periodKey) {
