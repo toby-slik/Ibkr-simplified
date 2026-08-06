@@ -8,18 +8,24 @@ import {
   getSnapshot,
   getHistory,
   getTransactions,
+  getExchangeRate,
   SNAPSHOT_FIELDS,
 } from "../ibkr.js";
 
 export const api = Router();
 
-let cachedAccountId = null;
+let cachedAccount = null;
+
+async function resolveAccount() {
+  if (cachedAccount) return cachedAccount;
+  const accounts = await getAccounts();
+  cachedAccount = accounts?.[0];
+  return cachedAccount;
+}
 
 async function resolveAccountId() {
-  if (cachedAccountId) return cachedAccountId;
-  const accounts = await getAccounts();
-  cachedAccountId = accounts?.[0]?.accountId;
-  return cachedAccountId;
+  const account = await resolveAccount();
+  return account?.accountId;
 }
 
 api.get("/auth-status", async (req, res, next) => {
@@ -31,7 +37,7 @@ api.get("/auth-status", async (req, res, next) => {
   }
 });
 
-function normalizePosition(p) {
+async function normalizePosition(p, baseCurrency) {
   const desc = p.contractDesc || p.name || String(p.conid);
   const symbol = desc.split(" ")[0];
   const marketValue = p.mktValue ?? 0;
@@ -39,6 +45,13 @@ function normalizePosition(p) {
   const position = p.position ?? 0;
   const costBasis = avgCost * position;
   const unrealizedPnl = p.unrealizedPnl ?? marketValue - costBasis;
+  const currency = p.currency || "USD";
+
+  // Position values are in the instrument's own currency (e.g. USD), but the
+  // account's NAV/performance figures are in its base currency (e.g. AUD).
+  // Convert here so dashboard totals are apples-to-apples with NAV.
+  const fxRate = await getExchangeRate(currency, baseCurrency);
+
   return {
     conid: p.conid,
     symbol,
@@ -50,15 +63,22 @@ function normalizePosition(p) {
     unrealizedPnl,
     unrealizedPnlPercent: costBasis ? unrealizedPnl / costBasis : 0,
     assetClass: p.assetClass || "STK",
-    currency: p.currency || "USD",
+    currency,
+    baseCurrency,
+    fxRate,
+    baseMarketValue: marketValue * fxRate,
+    baseUnrealizedPnl: unrealizedPnl * fxRate,
   };
 }
 
 api.get("/positions", async (req, res, next) => {
   try {
-    const accountId = await resolveAccountId();
-    const positions = await getPositions(accountId);
-    res.json(positions.map(normalizePosition));
+    const account = await resolveAccount();
+    const positions = await getPositions(account.accountId);
+    const normalized = await Promise.all(
+      positions.map((p) => normalizePosition(p, account.currency))
+    );
+    res.json(normalized);
   } catch (err) {
     next(err);
   }
@@ -93,22 +113,36 @@ function normalizePerformance(raw) {
     returnPercent: returns[i] ?? null,
   }));
   const last = navs.at(-1);
-  const prev = navs.at(-2);
-  const dayChangeAmount = last != null && prev != null ? last - prev : null;
 
   const rLast = returns.at(-1);
   const rPrev = returns.at(-2);
   const dayChangePercent =
     rLast != null && rPrev != null ? (1 + rLast) / (1 + rPrev) - 1 : null;
+  // Same back-solve as YTD/12mo below: diffing raw NAV would count a same-day
+  // deposit as a gain, so derive the dollar figure from the TWR percent
+  // instead.
+  const dayChangeAmount =
+    last != null && dayChangePercent != null ? last - last / (1 + dayChangePercent) : null;
 
   // Cumulative from the requested period start (up to 1 year, IBKR's cap).
   const past12MonthsReturnPercent = rLast ?? null;
+  // Back out the dollar gain implied by the TWR return, relative to current
+  // NAV — i.e. "how much of what I have today came from performance" rather
+  // than diffing NAV (which would also count deposits made during the
+  // window). This is an approximation when there were mid-period cash flows,
+  // but avoids miscounting contributions as gains.
+  const past12MonthsChangeAmount =
+    last != null && past12MonthsReturnPercent != null
+      ? last - last / (1 + past12MonthsReturnPercent)
+      : null;
 
   const currentYear = String(new Date().getFullYear());
   const ytdIndex = dates.findIndex((d) => d >= `${currentYear}0101`);
   const rYtdStart = ytdIndex >= 0 ? returns[ytdIndex] : null;
   const ytdReturnPercent =
     rLast != null && rYtdStart != null ? (1 + rLast) / (1 + rYtdStart) - 1 : null;
+  const ytdChangeAmount =
+    last != null && ytdReturnPercent != null ? last - last / (1 + ytdReturnPercent) : null;
 
   return {
     baseCurrency: navRow?.baseCurrency,
@@ -116,7 +150,9 @@ function normalizePerformance(raw) {
     dayChangeAmount,
     dayChangePercent,
     ytdReturnPercent,
+    ytdChangeAmount,
     past12MonthsReturnPercent,
+    past12MonthsChangeAmount,
     navSeries,
   };
 }

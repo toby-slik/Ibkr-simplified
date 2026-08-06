@@ -26,13 +26,23 @@ export default function Dashboard() {
   if (error) return <div className="error-msg">{error}</div>;
   if (!positions) return <div className="loading">Loading your portfolio…</div>;
 
-  const totalValue = positions.reduce((sum, p) => sum + p.marketValue, 0);
-  const totalPnl = positions.reduce((sum, p) => sum + p.unrealizedPnl, 0);
-  const totalInvested = positions.reduce((sum, p) => sum + p.avgCost * p.position, 0);
+  const baseCurrency = positions[0]?.baseCurrency || performance?.baseCurrency || "USD";
+  const cashBalance = allocation?.assetClass?.long?.CASH ?? allocation?.ASSET_CLASS?.long_positions?.items?.find((i) => i.id === "CA")?.nav ?? 0;
+
+  // Positions carry their own currency (e.g. USD); baseMarketValue/baseUnrealizedPnl
+  // are already FX-converted to the account's base currency so these sums are
+  // apples-to-apples with NAV (which also includes cash, added separately).
+  const totalStockValue = positions.reduce((sum, p) => sum + p.baseMarketValue, 0);
+  const totalValue = totalStockValue + cashBalance;
+  const totalPnl = positions.reduce((sum, p) => sum + p.baseUnrealizedPnl, 0);
+  const totalInvested = positions.reduce((sum, p) => sum + p.avgCost * p.position * p.fxRate, 0);
 
   const dayChangePercent = performance?.dayChangePercent;
+  const dayChangeAmount = performance?.dayChangeAmount;
   const ytdReturnPercent = performance?.ytdReturnPercent;
+  const ytdChangeAmount = performance?.ytdChangeAmount;
   const past12MonthsReturnPercent = performance?.past12MonthsReturnPercent;
+  const past12MonthsChangeAmount = performance?.past12MonthsChangeAmount;
 
   const sortedByPnlPercent = [...positions].sort(
     (a, b) => b.unrealizedPnlPercent - a.unrealizedPnlPercent
@@ -47,13 +57,16 @@ export default function Dashboard() {
     <div>
       <div className="card summary-grid">
         <div>
-          <div className="stat-label">Total Value</div>
-          <div className="stat-value">{formatMoney(totalValue)}</div>
+          <div className="stat-label">Total Value ({baseCurrency})</div>
+          <div className="stat-value">{formatMoney(totalValue, baseCurrency)}</div>
         </div>
         <div>
           <div className="stat-label">Today</div>
           <div className={`stat-value ${signClass(dayChangePercent)}`}>
             {dayChangePercent != null ? formatPercent(dayChangePercent, 2) : "—"}
+          </div>
+          <div className={`stat-label ${signClass(dayChangeAmount)}`}>
+            {dayChangeAmount != null ? formatMoney(dayChangeAmount, baseCurrency) : ""}
           </div>
         </div>
         <div>
@@ -61,20 +74,34 @@ export default function Dashboard() {
           <div className={`stat-value ${signClass(ytdReturnPercent)}`}>
             {ytdReturnPercent != null ? formatPercent(ytdReturnPercent, 2) : "—"}
           </div>
+          <div className={`stat-label ${signClass(ytdChangeAmount)}`}>
+            {ytdChangeAmount != null ? formatMoney(ytdChangeAmount, baseCurrency) : ""}
+          </div>
         </div>
         <div>
           <div className="stat-label">Past 12 Months</div>
           <div className={`stat-value ${signClass(past12MonthsReturnPercent)}`}>
             {past12MonthsReturnPercent != null ? formatPercent(past12MonthsReturnPercent, 2) : "—"}
           </div>
+          <div className={`stat-label ${signClass(past12MonthsChangeAmount)}`}>
+            {past12MonthsChangeAmount != null
+              ? formatMoney(past12MonthsChangeAmount, baseCurrency)
+              : ""}
+          </div>
         </div>
         <div>
           <div className="stat-label">Total Invested (Cost Basis)</div>
-          <div className="stat-value">{formatMoney(totalInvested)}</div>
+          <div className="stat-value">{formatMoney(totalInvested, baseCurrency)}</div>
         </div>
         <div>
           <div className="stat-label">Total Unrealized P&amp;L</div>
-          <div className={`stat-value ${signClass(totalPnl)}`}>{formatMoney(totalPnl)}</div>
+          <div className={`stat-value ${signClass(totalPnl)}`}>
+            {formatMoney(totalPnl, baseCurrency)}
+          </div>
+        </div>
+        <div>
+          <div className="stat-label">Cash</div>
+          <div className="stat-value">{formatMoney(cashBalance, baseCurrency)}</div>
         </div>
       </div>
 
@@ -100,12 +127,12 @@ export default function Dashboard() {
 
       <div className="card">
         <h2>Amount Invested by Stock</h2>
-        <InvestedPie positions={positions} />
+        <InvestedPie positions={positions} currency={baseCurrency} />
       </div>
 
       <div className="card">
         <h2>Holdings</h2>
-        <HoldingsTable positions={positions} totalValue={totalValue} />
+        <HoldingsTable positions={positions} totalBaseValue={totalStockValue} />
       </div>
     </div>
   );

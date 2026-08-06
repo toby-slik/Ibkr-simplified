@@ -1,9 +1,9 @@
 import { useNavigate } from "react-router-dom";
 import { formatMoney, formatPercent, signClass } from "../format.js";
 
-export default function HoldingsTable({ positions, totalValue }) {
+export default function HoldingsTable({ positions, totalBaseValue }) {
   const navigate = useNavigate();
-  const sorted = [...positions].sort((a, b) => b.marketValue - a.marketValue);
+  const sorted = [...positions].sort((a, b) => b.baseMarketValue - a.baseMarketValue);
 
   return (
     <table>
@@ -26,7 +26,7 @@ export default function HoldingsTable({ positions, totalValue }) {
             <td>{p.position}</td>
             <td>{formatMoney(p.marketPrice, p.currency)}</td>
             <td>{formatMoney(p.marketValue, p.currency)}</td>
-            <td>{totalValue ? formatPercent(p.marketValue / totalValue, 1) : "—"}</td>
+            <td>{totalBaseValue ? formatPercent(p.baseMarketValue / totalBaseValue, 1) : "—"}</td>
             <td className={signClass(p.unrealizedPnl)}>
               {formatMoney(p.unrealizedPnl, p.currency)} ({formatPercent(p.unrealizedPnlPercent, 1)})
             </td>

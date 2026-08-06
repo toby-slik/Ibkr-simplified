@@ -45,6 +45,19 @@ export async function getAllocation(accountId) {
   return gatewayFetch(`/portfolio/${accountId}/allocation`);
 }
 
+const rateCache = new Map(); // "USD_AUD" -> { rate, fetchedAt }
+const RATE_TTL_MS = 5 * 60 * 1000;
+
+export async function getExchangeRate(source, target) {
+  if (source === target) return 1;
+  const key = `${source}_${target}`;
+  const cached = rateCache.get(key);
+  if (cached && Date.now() - cached.fetchedAt < RATE_TTL_MS) return cached.rate;
+  const { rate } = await gatewayFetch(`/iserver/exchangerate?target=${target}&source=${source}`);
+  rateCache.set(key, { rate, fetchedAt: Date.now() });
+  return rate;
+}
+
 export async function getPerformance(accountIds) {
   return gatewayFetch("/pa/performance", {
     method: "POST",
@@ -108,6 +121,7 @@ const PERIOD_MAP = {
   ytd: { period: "ytd", bar: "1d" },
   "1y": { period: "1y", bar: "1d" },
   "5y": { period: "5y", bar: "1w" },
+  "10y": { period: "10y", bar: "1m" },
 };
 
 export async function getHistory(conid, periodKey) {
