@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { Routes, Route, Link } from "react-router-dom";
+import { Routes, Route, Link, NavLink } from "react-router-dom";
 import Dashboard from "./pages/Dashboard.jsx";
 import StockDetail from "./pages/StockDetail.jsx";
+import Chat from "./pages/Chat.jsx";
 import { getAuthStatus } from "./api.js";
 
 export default function App() {
@@ -28,9 +29,26 @@ export default function App() {
   return (
     <div className="app">
       <header className="topbar">
-        <Link to="/" className="brand">
-          My Portfolio
-        </Link>
+        <div className="topbar-inner">
+          <Link to="/" className="brand">
+            My Portfolio
+          </Link>
+          <nav className="nav-tabs">
+            <NavLink
+              to="/"
+              end
+              className={({ isActive }) => `nav-tab ${isActive ? "active" : ""}`}
+            >
+              Dashboard
+            </NavLink>
+            <NavLink
+              to="/chat"
+              className={({ isActive }) => `nav-tab ${isActive ? "active" : ""}`}
+            >
+              AI Chat
+            </NavLink>
+          </nav>
+        </div>
       </header>
 
       {authState === "error" && (
@@ -47,6 +65,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Dashboard />} />
           <Route path="/stock/:conid" element={<StockDetail />} />
+          <Route path="/chat" element={<Chat />} />
         </Routes>
       </main>
     </div>
