@@ -1,0 +1,17 @@
+{
+  "name": "ibkr-simplified",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Tooling-only root package: lint config shared by web/ and server/, which install independently.",
+  "scripts": {
+    "lint": "eslint ."
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.13.0",
+    "eslint": "^9.13.0",
+    "eslint-plugin-react": "^7.37.2",
+    "eslint-plugin-react-hooks": "^5.0.0",
+    "globals": "^15.11.0"
+  }
+}
