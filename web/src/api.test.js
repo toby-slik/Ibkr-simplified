@@ -8,6 +8,8 @@ import {
   getQuotes,
   getHistory,
   getTrades,
+  getChatStatus,
+  sendChatMessage,
 } from "./api.js";
 
 function jsonResponse(ok, body) {
@@ -123,6 +125,39 @@ describe("getHistory", () => {
     global.fetch.mockResolvedValue(jsonResponse(false, { error: "boom" }));
     await expect(getHistory(265598, "1y")).rejects.toThrow("boom");
     expect(global.fetch).toHaveBeenCalledWith("/api/history/265598?period=1y");
+  });
+});
+
+describe("getChatStatus", () => {
+  it("requests the chat status endpoint", async () => {
+    global.fetch.mockResolvedValue(jsonResponse(true, { configured: true }));
+    const result = await getChatStatus();
+    expect(global.fetch).toHaveBeenCalledWith("/api/chat/status");
+    expect(result).toEqual({ configured: true });
+  });
+});
+
+describe("sendChatMessage", () => {
+  it("posts messages and portfolio context as JSON", async () => {
+    global.fetch.mockResolvedValue(jsonResponse(true, { reply: "hi there" }));
+    const messages = [{ role: "user", content: "How am I doing?" }];
+    const result = await sendChatMessage(messages, "AAPL: 10 shares");
+
+    expect(global.fetch).toHaveBeenCalledWith("/api/chat/", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ messages, portfolioContext: "AAPL: 10 shares" }),
+    });
+    expect(result).toEqual({ reply: "hi there" });
+  });
+
+  it("throws the server error message on a non-ok response", async () => {
+    global.fetch.mockResolvedValue(
+      jsonResponse(false, { error: "AI chat is not configured." })
+    );
+    await expect(sendChatMessage([{ role: "user", content: "hi" }])).rejects.toThrow(
+      "AI chat is not configured."
+    );
   });
 });
 
