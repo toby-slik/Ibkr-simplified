@@ -1,4 +1,4 @@
-import test, { before, after } from "node:test";
+import test, { before, after, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { startMockGateway } from "./mock-gateway.mjs";
 import * as fx from "./fixtures.mjs";
@@ -24,6 +24,12 @@ before(async () => {
 after(async () => {
   await new Promise((resolve) => server.close(resolve));
   await gateway.close();
+});
+
+// Failures are per-path overrides on the mock gateway (mock-gateway.mjs); clear
+// them after every test so a forced failure can't leak into an unrelated case.
+afterEach(() => {
+  gateway.clearFailures();
 });
 
 async function get(path) {
@@ -159,4 +165,32 @@ test("gateway errors surface as 502 with a message", async () => {
   const res = await fetch(`${baseUrl}/api/history/265598?period=nonsense`);
   // history falls back to the 1m mapping rather than erroring, so this stays 200.
   assert.equal(res.status, 200);
+});
+
+test("a non-200 gateway response surfaces as HTTP 502 with an error body", async () => {
+  gateway.failWithStatus("/iserver/auth/status", 503, "gateway unavailable");
+  const { status, body } = await get("/api/auth-status");
+  assert.equal(status, 502);
+  assert.ok(body.error);
+});
+
+test("the thrown message includes the gateway path and status", async () => {
+  gateway.failWithStatus("/iserver/auth/status", 503, "gateway unavailable");
+  const { body } = await get("/api/auth-status");
+  assert.match(body.error, /\/iserver\/auth\/status/);
+  assert.match(body.error, /503/);
+});
+
+test("a malformed JSON gateway response surfaces as HTTP 502", async () => {
+  gateway.failWithMalformedJson("/iserver/auth/status");
+  const { status, body } = await get("/api/auth-status");
+  assert.equal(status, 502);
+  assert.ok(body.error);
+});
+
+test("an empty gateway response body yields null rather than throwing", async () => {
+  gateway.failWithEmptyBody("/iserver/auth/status");
+  const { status, body } = await get("/api/auth-status");
+  assert.equal(status, 200);
+  assert.equal(body, null);
 });
