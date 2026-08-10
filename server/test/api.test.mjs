@@ -1,4 +1,4 @@
-import test, { before, after } from "node:test";
+import test, { before, after, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { startMockGateway } from "./mock-gateway.mjs";
 import * as fx from "./fixtures.mjs";
@@ -24,6 +24,12 @@ before(async () => {
 after(async () => {
   await new Promise((resolve) => server.close(resolve));
   await gateway.close();
+});
+
+// Failures are per-path overrides on the mock gateway (mock-gateway.mjs); clear
+// them after every test so a forced failure can't leak into an unrelated case.
+afterEach(() => {
+  gateway.clearFailures();
 });
 
 async function get(path) {
@@ -148,6 +154,16 @@ test("GET /api/history/:conid defaults to the 1m period", async () => {
   assert.equal(body.data.length, 22);
 });
 
+test("GET /api/news/:conid returns normalized headlines", async () => {
+  const { status, body } = await get("/api/news/265598");
+  assert.equal(status, 200);
+  assert.equal(body.length, 2);
+  assert.equal(body[0].id, "N265598-1");
+  assert.equal(body[0].provider, "DJNL");
+  assert.equal(body[0].headline, fx.news(265598).articles[0].headline);
+  assert.equal(body[0].time, "20260809-13:45:00");
+});
+
 test("GET /api/allocation passes the gateway response through", async () => {
   const { body } = await get("/api/allocation");
   assert.deepEqual(body, fx.allocation);
@@ -159,4 +175,32 @@ test("gateway errors surface as 502 with a message", async () => {
   const res = await fetch(`${baseUrl}/api/history/265598?period=nonsense`);
   // history falls back to the 1m mapping rather than erroring, so this stays 200.
   assert.equal(res.status, 200);
+});
+
+test("a non-200 gateway response surfaces as HTTP 502 with an error body", async () => {
+  gateway.failWithStatus("/iserver/auth/status", 503, "gateway unavailable");
+  const { status, body } = await get("/api/auth-status");
+  assert.equal(status, 502);
+  assert.ok(body.error);
+});
+
+test("the thrown message includes the gateway path and status", async () => {
+  gateway.failWithStatus("/iserver/auth/status", 503, "gateway unavailable");
+  const { body } = await get("/api/auth-status");
+  assert.match(body.error, /\/iserver\/auth\/status/);
+  assert.match(body.error, /503/);
+});
+
+test("a malformed JSON gateway response surfaces as HTTP 502", async () => {
+  gateway.failWithMalformedJson("/iserver/auth/status");
+  const { status, body } = await get("/api/auth-status");
+  assert.equal(status, 502);
+  assert.ok(body.error);
+});
+
+test("an empty gateway response body yields null rather than throwing", async () => {
+  gateway.failWithEmptyBody("/iserver/auth/status");
+  const { status, body } = await get("/api/auth-status");
+  assert.equal(status, 200);
+  assert.equal(body, null);
 });

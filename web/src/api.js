@@ -17,3 +17,4 @@ export const getQuote = (conid) => get(`/quote/${conid}`);
 export const getQuotes = (conids) => get(`/quotes?conids=${conids.join(",")}`);
 export const getHistory = (conid, period) => get(`/history/${conid}?period=${period}`);
 export const getTrades = (conid) => get(`/trades/${conid}`);
+export const getNews = (conid) => get(`/news/${conid}`);

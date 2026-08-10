@@ -66,3 +66,49 @@
 
     Keep the existing beginner-friendly tone. Do not restructure the rest of
     the README.
+
+- id: ai-chat-tab
+  title: Add an AI chat tab
+  files: [web/src/pages/, web/src/components/, server/src/routes/]
+  detail: |
+    Add a new tab to the UI where the user can chat with an AI about their
+    portfolio. Match the existing look and navigation — see web/src/App.jsx
+    for how the current routes and tabs are wired.
+
+    Use Google's Gemini Flash (latest) model.
+
+    NEVER hard-code the API key or commit it anywhere. Read it from
+    process.env.GEMINI_API_KEY on the SERVER side only, and proxy the calls
+    through a new route in server/src/routes/. The browser must never see the
+    key. Add GEMINI_API_KEY to a .env.example file with an empty value; .env
+    itself is already gitignored.
+
+    If the key is missing, the tab should render with a clear "not configured"
+    message rather than crashing.
+
+- id: stock-news
+  title: Show news for a stock on its detail page
+  files:
+    [
+      web/src/pages/StockDetail.jsx,
+      server/src/ibkr.js,
+      server/src/routes/api.js,
+    ]
+  detail: |
+    When the user opens a stock, show recent news for it, pulled from IBKR.
+
+    Add the gateway call to server/src/ibkr.js following the pattern of the
+    existing functions there, expose it via a route in
+    server/src/routes/api.js, and render it on web/src/pages/StockDetail.jsx.
+
+    Tests must run against server/test/mock-gateway.mjs — add a fixture for
+    the news response. The real IBKR gateway is not available in CI.
+
+- id: ai-investment-review
+  title: AI review of past investment decisions
+  files: [web/src/components/]
+  detail: |
+    have the AI discuss the user's past buys: whether the timing looked good in
+    hindsight, and how it sits against their broader holdings. Mark on the
+    price chart where each buy happened. have the ai create graphs to shows 
+    it's predictions of what could have happened, or what could happen going forwards.

@@ -17,7 +17,18 @@ export async function startMockGateway({ snapshotWarmupCalls = 0 } = {}) {
   const state = { snapshotWarmupCalls };
   const calls = { snapshot: 0, positionPages: [] };
 
+  // Lets a test make a specific gateway path fail on the next request(s),
+  // keyed by the path ibkr.js requests (relative to /v1/api, no query
+  // string). Checked ahead of every route below.
+  const failures = new Map();
+
   const v1 = express.Router();
+
+  v1.use((req, res, next) => {
+    const respond = failures.get(req.path);
+    if (respond) return respond(res);
+    next();
+  });
 
   v1.post("/iserver/auth/status", (req, res) => res.json(fx.authStatus));
   v1.post("/tickle", (req, res) => res.json({ session: "mock", iserver: {} }));
@@ -59,6 +70,8 @@ export async function startMockGateway({ snapshotWarmupCalls = 0 } = {}) {
     res.json(fx.history(req.query.conid, req.query.period))
   );
 
+  v1.get("/iserver/news/conid/:conid", (req, res) => res.json(fx.news(req.params.conid)));
+
   app.use("/v1/api", v1);
 
   const server = await new Promise((resolve) => {
@@ -72,10 +85,29 @@ export async function startMockGateway({ snapshotWarmupCalls = 0 } = {}) {
     setSnapshotWarmup(n) {
       state.snapshotWarmupCalls = n;
     },
+    // Non-200 status: gatewayFetch (ibkr.js:8-16) reads the body as text and
+    // throws `IBKR gateway ${path} -> ${status}: ${body}`.
+    failWithStatus(path, status = 500, error = "mock gateway failure") {
+      failures.set(path, (res) => res.status(status).json({ error }));
+    },
+    // 200 response whose body isn't valid JSON: gatewayFetch's `res.ok` check
+    // passes, so the failure surfaces later as a JSON.parse SyntaxError.
+    failWithMalformedJson(path, status = 200) {
+      failures.set(path, (res) => res.status(status).type("json").send("{not valid json"));
+    },
+    // 200 response with no body: gatewayFetch's `text ? JSON.parse(text) : null`
+    // (ibkr.js:14-15) should return null rather than throwing.
+    failWithEmptyBody(path, status = 200) {
+      failures.set(path, (res) => res.status(status).end());
+    },
+    clearFailures() {
+      failures.clear();
+    },
     reset() {
       state.snapshotWarmupCalls = 0;
       calls.snapshot = 0;
       calls.positionPages.length = 0;
+      failures.clear();
     },
     close: () => new Promise((resolve) => server.close(resolve)),
   };
