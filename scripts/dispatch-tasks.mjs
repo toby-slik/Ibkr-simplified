@@ -53,6 +53,10 @@ function parseTasks(text) {
   let blockKey = null;
   let blockIndent = 0;
   let blockLines = null;
+  // Prettier and friends reflow a long `files: [a, b, c]` across several
+  // lines. Accumulate until the closing bracket rather than failing on it.
+  let flowKey = null;
+  let flowParts = null;
 
   const flushBlock = () => {
     if (blockKey) {
@@ -77,6 +81,17 @@ function parseTasks(text) {
     }
 
     const line = raw.replace(/\s+$/, "");
+
+    if (flowKey) {
+      flowParts.push(line.trim());
+      if (line.includes("]")) {
+        assign(current, flowKey, flowParts.join(" "));
+        flowKey = null;
+        flowParts = null;
+      }
+      continue;
+    }
+
     if (line.trim() === "" || line.trim().startsWith("#")) continue;
 
     const item = line.match(/^-\s+(\w+):\s*(.*)$/);
@@ -94,6 +109,12 @@ function parseTasks(text) {
         blockKey = field[1];
         blockLines = [];
         blockIndent = line.match(/^\s*/)[0].length + 2;
+        continue;
+      }
+      // A flow sequence that a formatter has wrapped: opens here, closes later.
+      if ((field[2] === "" || field[2].startsWith("[")) && !field[2].includes("]")) {
+        flowKey = field[1];
+        flowParts = field[2] ? [field[2]] : [];
         continue;
       }
       assign(current, field[1], field[2]);
