@@ -9,6 +9,7 @@ import {
   getHistory,
   getTransactions,
   getExchangeRate,
+  getNews,
   SNAPSHOT_FIELDS,
 } from "../ibkr.js";
 
@@ -223,6 +224,24 @@ api.get("/history/:conid", async (req, res, next) => {
 
 api.get("/fields", (req, res) => {
   res.json(SNAPSHOT_FIELDS);
+});
+
+function normalizeNewsArticle(article) {
+  return {
+    id: article.id,
+    provider: article.providerCode,
+    headline: article.headline,
+    time: article.time,
+  };
+}
+
+api.get("/news/:conid", async (req, res, next) => {
+  try {
+    const articles = await getNews(req.params.conid);
+    res.json(articles.map(normalizeNewsArticle));
+  } catch (err) {
+    next(err);
+  }
 });
 
 api.get("/trades/:conid", async (req, res, next) => {
