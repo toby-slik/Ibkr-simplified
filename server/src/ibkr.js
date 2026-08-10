@@ -131,6 +131,11 @@ export async function getHistory(conid, periodKey) {
   );
 }
 
+export async function getNews(conid) {
+  const data = await gatewayFetch(`/iserver/news/conid/${conid}`);
+  return data?.articles || [];
+}
+
 let tickleInterval = null;
 
 export function startTickleLoop() {

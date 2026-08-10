@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { formatMoney, formatPercent, formatNumber, signClass } from "./format.js";
+import { formatMoney, formatPercent, formatNumber, signClass, formatNewsTime } from "./format.js";
 
 // Intl separates the currency symbol with a non-breaking (U+00A0) or
 // narrow-no-break (U+202F) space depending on which ICU build Node was
@@ -83,5 +83,20 @@ describe("signClass", () => {
 
   it("returns an empty class for null", () => {
     expect(signClass(null)).toBe("");
+  });
+});
+
+describe("formatNewsTime", () => {
+  it("parses IBKR's GMT date-time string", () => {
+    expect(formatNewsTime("20260809-13:45:00")).toBe("Aug 9, 2026, 13:45");
+  });
+
+  it("falls back to the raw string when it doesn't match", () => {
+    expect(formatNewsTime("not-a-date")).toBe("not-a-date");
+  });
+
+  it("returns an empty string for missing values", () => {
+    expect(formatNewsTime(null)).toBe("");
+    expect(formatNewsTime(undefined)).toBe("");
   });
 });

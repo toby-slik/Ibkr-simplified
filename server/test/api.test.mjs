@@ -148,6 +148,16 @@ test("GET /api/history/:conid defaults to the 1m period", async () => {
   assert.equal(body.data.length, 22);
 });
 
+test("GET /api/news/:conid returns normalized headlines", async () => {
+  const { status, body } = await get("/api/news/265598");
+  assert.equal(status, 200);
+  assert.equal(body.length, 2);
+  assert.equal(body[0].id, "N265598-1");
+  assert.equal(body[0].provider, "DJNL");
+  assert.equal(body[0].headline, fx.news(265598).articles[0].headline);
+  assert.equal(body[0].time, "20260809-13:45:00");
+});
+
 test("GET /api/allocation passes the gateway response through", async () => {
   const { body } = await get("/api/allocation");
   assert.deepEqual(body, fx.allocation);

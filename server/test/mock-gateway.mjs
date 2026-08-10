@@ -59,6 +59,8 @@ export async function startMockGateway({ snapshotWarmupCalls = 0 } = {}) {
     res.json(fx.history(req.query.conid, req.query.period))
   );
 
+  v1.get("/iserver/news/conid/:conid", (req, res) => res.json(fx.news(req.params.conid)));
+
   app.use("/v1/api", v1);
 
   const server = await new Promise((resolve) => {
