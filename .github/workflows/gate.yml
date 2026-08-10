@@ -1,0 +1,142 @@
+name: Gate
+
+# The single required status check for merging into agent-branch.
+#
+# Deliberately one workflow rather than a review workflow plus a separate gate:
+# labels applied with GITHUB_TOKEN do NOT trigger further workflow runs, so a
+# "label here, react to the label there" design silently never fires.
+#
+# Passes when all of:
+#   - Claude's review verdict is APPROVE
+#   - no outstanding CHANGES_REQUESTED review from anyone (this is Codex's veto)
+#   - the PR is not labelled needs-human
+#
+# Re-runs on every submitted review, so a late Codex objection turns the check
+# red again and blocks auto-merge.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  pull_request_review:
+    types: [submitted, dismissed]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  id-token: write
+  actions: read
+
+concurrency:
+  group: gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Claude reviews on code events only. On a review event the verdict from
+      # the previous run still stands, so re-reviewing would just burn quota.
+      - name: Claude review verdict
+        if: github.event_name == 'pull_request'
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # Swarm PRs are authored by the Claude GitHub App, which the action
+          # rejects as a bot actor unless named here.
+          allowed_bots: 'claude'
+          prompt: |
+            Review pull request #${{ github.event.pull_request.number }} in
+            ${{ github.repository }}.
+
+            Read CLAUDE.md first — it lists this repo's hard rules and a known
+            issue that must NOT be treated as a new finding.
+
+            Weight these heavily, in order:
+              1. Correctness of IBKR data handling — currency conversion, TWR
+                 versus raw NAV, the status-letter prefixes on price fields.
+              2. Anything that could leak account data into a public log.
+                 This repository and its Actions logs are PUBLIC.
+              3. CommonJS or TypeScript creeping in; unjustified dependencies.
+              4. Tests that hard-code dates or assume the IBKR gateway exists.
+
+            Ignore pure style nits — eslint is the arbiter of those.
+
+            Post your findings as a PR comment. Then write your verdict as the
+            single word APPROVE or REQUEST_CHANGES to the file
+            $GITHUB_WORKSPACE/.claude-verdict — nothing else in that file.
+            Use REQUEST_CHANGES only for a defect you can point at concretely;
+            uncertainty or "could be nicer" is an APPROVE with a comment.
+          claude_args: |
+            --max-turns 20
+            --allowedTools Read,Glob,Grep,Write,Bash
+
+      - name: Evaluate gate
+        id: evaluate
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          fail=""
+
+          # 1. needs-human parks the PR for a person regardless of everything else.
+          labels=$(gh pr view "$PR" --json labels --jq '[.labels[].name] | join(",")')
+          if [[ ",$labels," == *",needs-human,"* ]]; then
+            fail="labelled needs-human"
+          fi
+
+          # 2. Any reviewer with an outstanding CHANGES_REQUESTED blocks the
+          #    merge. This is how Codex vetoes — it never has to APPROVE, it
+          #    only has to be able to object.
+          blocking=$(gh api "repos/${{ github.repository }}/pulls/$PR/reviews" \
+            --jq '[.[] | select(.state == "CHANGES_REQUESTED")] | length')
+          if [[ "$blocking" -gt 0 && -z "$fail" ]]; then
+            fail="$blocking reviewer(s) requested changes"
+          fi
+
+          # 3. Claude's verdict. Absent on review-triggered runs, where the
+          #    earlier run already recorded it as a label.
+          verdict=""
+          if [[ -f .claude-verdict ]]; then
+            verdict=$(tr -d '[:space:]' < .claude-verdict)
+          elif [[ ",$labels," == *",review:approved,"* ]]; then
+            verdict="APPROVE"
+          elif [[ ",$labels," == *",review:changes-requested,"* ]]; then
+            verdict="REQUEST_CHANGES"
+          fi
+
+          if [[ -z "$verdict" ]]; then
+            fail="${fail:-no Claude verdict recorded}"
+          elif [[ "$verdict" != "APPROVE" && -z "$fail" ]]; then
+            fail="Claude requested changes"
+          fi
+
+          # Record the verdict as a label so review-triggered re-runs, which do
+          # not re-review, can still see it.
+          if [[ "$verdict" == "APPROVE" ]]; then
+            gh pr edit "$PR" --add-label "review:approved" --remove-label "review:changes-requested" || true
+          elif [[ "$verdict" == "REQUEST_CHANGES" ]]; then
+            gh pr edit "$PR" --add-label "review:changes-requested" --remove-label "review:approved" || true
+          fi
+
+          if [[ -n "$fail" ]]; then
+            echo "passed=false" >> "$GITHUB_OUTPUT"
+            echo "::error::Gate blocked: $fail"
+            exit 1
+          fi
+
+          echo "passed=true" >> "$GITHUB_OUTPUT"
+          echo "Gate passed."
+
+      # Auto-merge waits for every other required check, so this is safe to
+      # request as soon as the gate itself is satisfied.
+      - name: Enable auto-merge
+        if: steps.evaluate.outputs.passed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh pr merge "${{ github.event.pull_request.number }}" --auto --squash
