@@ -1,0 +1,85 @@
+name: Agent Implement
+
+# Turns an Issue labelled `agent:claude` into a pull request against
+# agent-branch.
+#
+# IMPORTANT: `issues` events only ever run the workflow file as it exists on the
+# repository's DEFAULT branch. This file therefore does nothing until
+# agent-branch is made the default. See CLAUDE.md.
+on:
+  issues:
+    types: [labeled]
+
+# The action authenticates as the Claude GitHub App rather than through
+# GITHUB_TOKEN, which is what lets its pushes trigger validate.yml. Do not add
+# `github_token: ${{ secrets.GITHUB_TOKEN }}` — PRs opened with it are invisible
+# to other workflows.
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+  id-token: write
+  actions: read
+
+jobs:
+  implement:
+    if: github.event.label.name == 'agent:claude'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # One run per issue. A re-label while a run is in flight replaces it rather
+    # than racing it onto the same branch.
+    concurrency:
+      group: agent-implement-${{ github.event.issue.number }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: agent-branch
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt: |
+            You are implementing one task in the Ibkr-simplified repository.
+
+            Repository: ${{ github.repository }}
+            Issue: #${{ github.event.issue.number }}
+            Title: ${{ github.event.issue.title }}
+
+            Task:
+            ${{ github.event.issue.body }}
+
+            Follow these steps exactly.
+
+            1. Read CLAUDE.md first and obey it. It documents hard rules for
+               this repo — ESM only, no TypeScript, never leak account data
+               into logs (this repository and its Actions logs are PUBLIC).
+            2. Work from the agent-branch checkout you already have. Create a
+               branch named agent/claude/${{ github.event.issue.number }}.
+            3. Implement ONLY what the task asks for. Do not refactor
+               unrelated code, bump dependencies, or reformat files you did
+               not otherwise need to touch.
+            4. Add or update tests covering your change. server/ uses
+               node:test against server/test/mock-gateway.mjs; web/ uses
+               Vitest. The IBKR gateway is NOT available here — never write a
+               test that needs it.
+            5. Verify locally before pushing. All four must pass:
+                 npm ci && npm run lint
+                 cd web && npm ci && npm test && npm run build
+                 cd server && npm ci && npm test
+            6. Commit, push the branch, and open a pull request with
+               agent-branch as the BASE branch. Never target main.
+            7. The PR body must state what changed, why, how you tested it,
+               and end with "Closes #${{ github.event.issue.number }}".
+
+            If the task is ambiguous or you cannot make the gate pass, do not
+            force it through: open the PR as a draft and say plainly in the
+            body what is unresolved.
+          claude_args: |
+            --max-turns 40
+            --allowedTools Read,Write,Edit,Glob,Grep,Bash

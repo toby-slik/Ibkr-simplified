@@ -1,0 +1,68 @@
+# Swarm task list.
+#
+# Edit this file, then run:  node scripts/dispatch-tasks.mjs
+#
+# Each entry becomes one GitHub Issue labelled agent:claude, which triggers
+# .github/workflows/agent-implement.yml, which opens one PR against
+# agent-branch. Dispatch is idempotent — re-running skips ids that already
+# have an issue, so it is safe to add entries and re-run.
+#
+# Fields:
+#   id            required, unique, kebab-case. The dispatch marker.
+#   title         required. Becomes the issue title.
+#   detail        required. Passed to the agent verbatim — be specific.
+#   files         optional. Scope hint. Keep scopes DISJOINT across tasks that
+#                 you dispatch together, or parallel PRs will conflict.
+#   needs_gateway optional, default false. true = skipped by the dispatcher and
+#                 run locally instead, because it needs a live IBKR gateway.
+
+- id: test-web-api-client
+  title: Add tests for web/src/api.js
+  files: [web/src/api.js]
+  detail: |
+    web/src/api.js has no test coverage. Add web/src/api.test.js covering
+    every exported function.
+
+    Stub global fetch with vi.fn() rather than hitting a real server. Cover
+    both the success path and a non-ok response for each function, and assert
+    the exact URL and query string each one requests.
+
+- id: test-format-edge-cases
+  title: Extend format.js tests for locale and precision edge cases
+  files: [web/src/format.js]
+  detail: |
+    web/src/format.test.js already covers the common cases. Extend it with:
+      - very large values (millions/billions) and thousands separators
+      - very small non-zero percentages that round to 0.00%
+      - negative zero
+      - currencies whose symbol placement differs from USD, e.g. EUR and JPY
+    Normalise whitespace as the existing tests do — see the `norm` helper and
+    the comment explaining why.
+
+- id: test-server-error-paths
+  title: Cover gateway error handling in the server routes
+  files: [server/test/]
+  detail: |
+    The current suite only exercises happy paths. Extend
+    server/test/mock-gateway.mjs so individual endpoints can be made to fail
+    on demand (non-200 status, malformed JSON, empty body), then add tests
+    asserting that:
+      - a failing gateway call surfaces as HTTP 502 with an { error } body,
+        via the middleware in server/src/app.js
+      - the thrown message includes the gateway path and status, per
+        gatewayFetch in server/src/ibkr.js
+      - an empty gateway response body yields null rather than throwing
+
+    Do not change server/src/ — this task is tests and mock only.
+
+- id: docs-readme-dev-setup
+  title: Document the test and lint workflow in the README
+  files: [README.md]
+  detail: |
+    The README explains how to run the app but not how to develop against it.
+    Add a "Development" section documenting the lint and test commands, what
+    the mock gateway is for, and the fact that the IBKR gateway is never
+    needed to run the test suite.
+
+    Keep the existing beginner-friendly tone. Do not restructure the rest of
+    the README.
