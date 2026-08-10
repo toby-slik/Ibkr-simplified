@@ -157,6 +157,28 @@ export function history(conid, period) {
   };
 }
 
+// IBKR's news headlines carry a GMT timestamp string ("YYYYMMDD-HH:MM:SS"),
+// not an epoch — normalizeNewsArticle (api.js) passes it through as-is and
+// the frontend parses it for display.
+export function news(conid) {
+  return {
+    articles: [
+      {
+        id: `N${conid}-1`,
+        providerCode: "DJNL",
+        headline: "Company reports stronger-than-expected quarterly earnings",
+        time: "20260809-13:45:00",
+      },
+      {
+        id: `N${conid}-2`,
+        providerCode: "BRFG",
+        headline: "Analysts raise price target after product launch",
+        time: "20260808-09:12:00",
+      },
+    ],
+  };
+}
+
 export const authStatus = {
   authenticated: true,
   competing: false,
