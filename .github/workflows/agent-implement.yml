@@ -81,5 +81,5 @@ jobs:
             force it through: open the PR as a draft and say plainly in the
             body what is unresolved.
           claude_args: |
-            --max-turns 40
+            --max-turns 120
             --allowedTools Read,Write,Edit,Glob,Grep,Bash
