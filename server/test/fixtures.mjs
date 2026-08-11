@@ -166,12 +166,13 @@ export function history(conid, period) {
 // them for display. `tickers` is null on every article the live gateway
 // returns, so it is null here too; the symbols live in the headline prefix.
 //
-// The four articles cover the shapes the live feed actually produces:
+// The articles cover the shapes the live feed actually produces:
 //   1. multi-ticker prefix, displayTime present
 //   2. single ticker, hyphenated source code, no displayTime (receiptTime
 //      fallback)
-//   3. HTML-escaped headline from a non-English RSS feed
-//   4. no prefix at all — must pass through unmangled
+//   3. HTML-escaped but English — must survive the language filter
+//   4. Korean, from a provider that also carries English — must be dropped
+//   5. no prefix at all — must pass through unmangled
 export const portfolioNews = {
   news: [
     {
@@ -192,19 +193,30 @@ export const portfolioNews = {
       receiptTime: "20260808-09:12:00",
     },
     {
-      id: "BZ003$ghi13579",
-      provider: "Benzinga Korean RSS",
-      source: "BZKR",
-      // "설명 &" — hex references plus a named entity, as Benzinga's Korean
-      // feed sends them.
-      headline: "SPCX - BZKR &#xC124;&#xBA85; &amp; &#xC2DC;&#xC7A5;",
+      id: "DJ003$ghi13579",
+      provider: "Dow Jones Global Press Release",
+      source: "DJ-PR",
+      headline: "AAPL - DJ-PR Apple &amp; partners ship a &quot;major&quot; update",
       tickers: null,
       displayTime: "20260811-08:25:00",
     },
+    // Korean, and from REUTERS rather than the obvious BZKR: the live feed
+    // mixes Korean stories into an otherwise English provider, which is why
+    // the filter reads the text instead of the provider name.
     {
       id: "RT004$jkl24680",
       provider: "Reuters News",
-      source: "RTRS",
+      source: "REUTERS",
+      // "설명 & 시장" — hex references plus a named entity, exactly how the
+      // Korean feeds escape their headlines.
+      headline: "SPCX - REUTERS &#xC124;&#xBA85; &amp; &#xC2DC;&#xC7A5;",
+      tickers: null,
+      displayTime: "20260811-08:20:00",
+    },
+    {
+      id: "RT005$mno24680",
+      provider: "Reuters News",
+      source: "REUTERS",
       headline: "Market wrap: indices close mixed",
       tickers: null,
       displayTime: "20260811-16:00:00",

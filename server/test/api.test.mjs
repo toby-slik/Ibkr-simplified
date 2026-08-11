@@ -157,7 +157,7 @@ test("GET /api/history/:conid defaults to the 1m period", async () => {
 test("GET /api/news returns normalized portfolio headlines", async () => {
   const { status, body } = await get("/api/news");
   assert.equal(status, 200);
-  assert.equal(body.length, 4);
+  assert.equal(body.length, 4, "5 fixture articles, less the Korean one");
   assert.equal(body[0].id, "DJ001$abc12345");
   assert.equal(body[0].provider, "Dow Jones Global News");
   assert.equal(body[0].time, "20260809-13:45:00");
@@ -184,15 +184,33 @@ test("GET /api/news handles a hyphenated source code in the prefix", async () =>
 
 test("GET /api/news decodes HTML character references in headlines", async () => {
   const { body } = await get("/api/news");
-  assert.deepEqual(body[2].tickers, ["SPCX"]);
-  assert.equal(body[2].headline, "설명 & 시장");
-  assert.ok(!body[2].headline.includes("&#x"), "no raw entities should reach the client");
+  assert.deepEqual(body[2].tickers, ["AAPL"]);
+  assert.equal(body[2].headline, 'Apple & partners ship a "major" update');
+  assert.ok(!body[2].headline.includes("&amp;"), "no raw entities should reach the client");
 });
 
 test("GET /api/news passes through a headline with no ticker prefix", async () => {
   const { body } = await get("/api/news");
   assert.deepEqual(body[3].tickers, []);
   assert.equal(body[3].headline, "Market wrap: indices close mixed");
+});
+
+// The Korean fixture is on REUTERS, a provider that also carries English, so
+// passing this requires reading the headline rather than filtering by source.
+test("GET /api/news drops non-English headlines", async () => {
+  const { body } = await get("/api/news");
+  assert.ok(
+    !body.some((a) => /[\p{Script=Hangul}]/u.test(a.headline)),
+    "no Korean headline should survive"
+  );
+  assert.ok(
+    !body.some((a) => a.id === "RT004$jkl24680"),
+    "the Korean Reuters article should be filtered out"
+  );
+  assert.ok(
+    body.some((a) => a.id === "RT005$mno24680"),
+    "the English Reuters article from the same provider must survive"
+  );
 });
 
 test("GET /api/allocation passes the gateway response through", async () => {

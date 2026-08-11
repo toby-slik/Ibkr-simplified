@@ -256,6 +256,27 @@ function decodeEntities(text) {
   });
 }
 
+// The portfolio feed is multilingual, and the provider is NOT a reliable
+// signal for which language you'll get: Benzinga's Korean RSS (BZKR) is
+// entirely Korean, but Reuters mixes Korean stories in with its English ones —
+// 3 of 5 Reuters headlines were Hangul in a sampled feed. So judge the text.
+//
+// Latin-script languages are treated as English, so a French or German
+// headline would pass. That's deliberate: the feed carries none in practice,
+// and separating them needs real language detection, i.e. a new dependency.
+const NON_LATIN_SCRIPTS =
+  /[\p{Script=Hangul}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Cyrillic}\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Thai}\p{Script=Devanagari}\p{Script=Greek}]/gu;
+
+// A ratio rather than "contains any non-Latin character", so an English story
+// quoting a single foreign name isn't dropped. Measured Korean headlines run
+// 40-60% non-Latin by letter count; the English ones sit at 0%, so anything in
+// between is comfortably separated.
+function isEnglish(headline) {
+  const letters = (headline.match(/\p{L}/gu) || []).length;
+  if (letters === 0) return true;
+  return (headline.match(NON_LATIN_SCRIPTS) || []).length / letters < 0.2;
+}
+
 function normalizeNewsArticle(article) {
   const raw = article.headline ?? "";
   const match = raw.match(HEADLINE_PREFIX);
@@ -273,7 +294,10 @@ function normalizeNewsArticle(article) {
 api.get("/news", async (req, res, next) => {
   try {
     const articles = await getPortfolioNews();
-    res.json(articles.map(normalizeNewsArticle));
+    // Filter after normalizing, not before: the language test has to run on
+    // decoded text, since the non-English feeds are exactly the ones that
+    // arrive HTML-escaped ("&#xB144;" reads as pure ASCII).
+    res.json(articles.map(normalizeNewsArticle).filter((a) => isEnglish(a.headline)));
   } catch (err) {
     next(err);
   }
