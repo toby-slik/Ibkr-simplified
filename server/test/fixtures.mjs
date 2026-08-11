@@ -157,27 +157,60 @@ export function history(conid, period) {
   };
 }
 
-// IBKR's news headlines carry a GMT timestamp string ("YYYYMMDD-HH:MM:SS"),
-// not an epoch — normalizeNewsArticle (api.js) passes it through as-is and
-// the frontend parses it for display.
-export function news(conid) {
-  return {
-    articles: [
-      {
-        id: `N${conid}-1`,
-        providerCode: "DJNL",
-        headline: "Company reports stronger-than-expected quarterly earnings",
-        time: "20260809-13:45:00",
-      },
-      {
-        id: `N${conid}-2`,
-        providerCode: "BRFG",
-        headline: "Analysts raise price target after product launch",
-        time: "20260808-09:12:00",
-      },
-    ],
-  };
-}
+// Mirrors a real /iserver/news/portfolio response. The field names matter:
+// an earlier fixture invented `articles`/`providerCode`/`time`, which made the
+// suite pass against a gateway path that returns 404 in production.
+//
+// Timestamps are GMT strings ("YYYYMMDD-HH:MM:SS"), not epochs —
+// normalizeNewsArticle (api.js) passes them through and the frontend parses
+// them for display. `tickers` is null on every article the live gateway
+// returns, so it is null here too; the symbols live in the headline prefix.
+//
+// The four articles cover the shapes the live feed actually produces:
+//   1. multi-ticker prefix, displayTime present
+//   2. single ticker, hyphenated source code, no displayTime (receiptTime
+//      fallback)
+//   3. HTML-escaped headline from a non-English RSS feed
+//   4. no prefix at all — must pass through unmangled
+export const portfolioNews = {
+  news: [
+    {
+      id: "DJ001$abc12345",
+      provider: "Dow Jones Global News",
+      source: "DJNL",
+      headline: "AMZN,GOOGL - DJNL Company reports stronger-than-expected quarterly earnings",
+      tickers: null,
+      displayTime: "20260809-13:45:00",
+      receiptTime: "20260809-13:46:00",
+    },
+    {
+      id: "DJ002$def67890",
+      provider: "Dow Jones Global Press Release",
+      source: "DJ-PR",
+      headline: "MSFT - DJ-PR Analysts raise price target after product launch",
+      tickers: null,
+      receiptTime: "20260808-09:12:00",
+    },
+    {
+      id: "BZ003$ghi13579",
+      provider: "Benzinga Korean RSS",
+      source: "BZKR",
+      // "설명 &" — hex references plus a named entity, as Benzinga's Korean
+      // feed sends them.
+      headline: "SPCX - BZKR &#xC124;&#xBA85; &amp; &#xC2DC;&#xC7A5;",
+      tickers: null,
+      displayTime: "20260811-08:25:00",
+    },
+    {
+      id: "RT004$jkl24680",
+      provider: "Reuters News",
+      source: "RTRS",
+      headline: "Market wrap: indices close mixed",
+      tickers: null,
+      displayTime: "20260811-16:00:00",
+    },
+  ],
+};
 
 export const authStatus = {
   authenticated: true,

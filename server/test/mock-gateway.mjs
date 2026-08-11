@@ -14,8 +14,11 @@ export async function startMockGateway({ snapshotWarmupCalls = 0 } = {}) {
   // Mutable at runtime rather than fixed at construction: ibkr.js binds its
   // base URL once at module load, so the whole suite shares a single gateway
   // instance and tests reconfigure it between cases instead of restarting it.
-  const state = { snapshotWarmupCalls };
-  const calls = { snapshot: 0, positionPages: [] };
+  // `tickleAuth` is what /tickle reports as iserver.authStatus, so a test can
+  // drive maintainSession() down each of its branches. null omits the block
+  // entirely, emulating gateway builds that return a bare tickle body.
+  const state = { snapshotWarmupCalls, tickleAuth: { authenticated: true, competing: false } };
+  const calls = { snapshot: 0, positionPages: [], reauthenticate: 0 };
 
   // Lets a test make a specific gateway path fail on the next request(s),
   // keyed by the path ibkr.js requests (relative to /v1/api, no query
@@ -31,7 +34,15 @@ export async function startMockGateway({ snapshotWarmupCalls = 0 } = {}) {
   });
 
   v1.post("/iserver/auth/status", (req, res) => res.json(fx.authStatus));
-  v1.post("/tickle", (req, res) => res.json({ session: "mock", iserver: {} }));
+  v1.post("/tickle", (req, res) => {
+    const iserver = state.tickleAuth ? { authStatus: state.tickleAuth } : {};
+    res.json({ session: "mock", ssoExpires: 600_000, iserver });
+  });
+
+  v1.post("/iserver/reauthenticate", (req, res) => {
+    calls.reauthenticate += 1;
+    res.json({ message: "triggered" });
+  });
 
   v1.get("/portfolio/accounts", (req, res) => res.json(fx.accounts));
 
@@ -70,7 +81,7 @@ export async function startMockGateway({ snapshotWarmupCalls = 0 } = {}) {
     res.json(fx.history(req.query.conid, req.query.period))
   );
 
-  v1.get("/iserver/news/conid/:conid", (req, res) => res.json(fx.news(req.params.conid)));
+  v1.get("/iserver/news/portfolio", (req, res) => res.json(fx.portfolioNews));
 
   app.use("/v1/api", v1);
 
@@ -84,6 +95,11 @@ export async function startMockGateway({ snapshotWarmupCalls = 0 } = {}) {
     calls,
     setSnapshotWarmup(n) {
       state.snapshotWarmupCalls = n;
+    },
+    // Drives what /tickle reports, so maintainSession() can be walked through
+    // its healthy / dropped / competing branches. Pass null to omit authStatus.
+    setTickleAuth(authStatus) {
+      state.tickleAuth = authStatus;
     },
     // Non-200 status: gatewayFetch (ibkr.js:8-16) reads the body as text and
     // throws `IBKR gateway ${path} -> ${status}: ${body}`.

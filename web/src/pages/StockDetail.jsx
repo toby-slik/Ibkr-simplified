@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
-import { getQuote, getPositions, getNews } from "../api.js";
-import { formatMoney, formatPercent, formatNumber, signClass, formatNewsTime } from "../format.js";
+import { getQuote, getPositions } from "../api.js";
+import { formatMoney, formatPercent, formatNumber, signClass } from "../format.js";
 import PriceChart from "../components/PriceChart.jsx";
 import StatBox from "../components/StatBox.jsx";
+import NewsList from "../components/NewsList.jsx";
 
 const FIELD = {
   last: "31",
@@ -20,7 +21,6 @@ export default function StockDetail() {
   const { conid } = useParams();
   const [quote, setQuote] = useState(null);
   const [position, setPosition] = useState(null);
-  const [news, setNews] = useState(null);
   const [error, setError] = useState(null);
 
   useEffect(() => {
@@ -32,15 +32,6 @@ export default function StockDetail() {
         setPosition(positions.find((p) => String(p.conid) === String(conid)) || null);
       })
       .catch((err) => setError(err.message));
-  }, [conid]);
-
-  useEffect(() => {
-    setNews(null);
-    // Fetched separately from the quote/position pair above so a news outage
-    // doesn't block the rest of the page from rendering.
-    getNews(conid)
-      .then(setNews)
-      .catch(() => setNews([]));
   }, [conid]);
 
   if (error) return <div className="error-msg">{error}</div>;
@@ -103,20 +94,7 @@ export default function StockDetail() {
 
       <div className="card">
         <h2>Recent News</h2>
-        {news == null && <div>Loading…</div>}
-        {news != null && news.length === 0 && <div>No recent news.</div>}
-        {news != null && news.length > 0 && (
-          <ul className="news-list">
-            {news.map((article) => (
-              <li key={article.id} className="news-item">
-                <div className="news-headline">{article.headline}</div>
-                <div className="news-meta">
-                  {article.provider} · {formatNewsTime(article.time)}
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
+        <NewsList symbol={symbol} />
       </div>
 
       {position && (

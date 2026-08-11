@@ -8,6 +8,7 @@ import {
   getQuotes,
   getHistory,
   getTrades,
+  getNews,
 } from "./api.js";
 
 function jsonResponse(ok, body) {
@@ -138,5 +139,22 @@ describe("getTrades", () => {
     global.fetch.mockResolvedValue(jsonResponse(false, { error: "boom" }));
     await expect(getTrades(265598)).rejects.toThrow("boom");
     expect(global.fetch).toHaveBeenCalledWith("/api/trades/265598");
+  });
+});
+
+describe("getNews", () => {
+  // Portfolio-wide: the URL must carry no conid. A previous version called
+  // /news/{conid}, which the gateway answers with a 404.
+  it("requests the portfolio news endpoint with no conid", async () => {
+    global.fetch.mockResolvedValue(jsonResponse(true, [{ id: "n1" }]));
+    const result = await getNews();
+    expect(global.fetch).toHaveBeenCalledWith("/api/news");
+    expect(result).toEqual([{ id: "n1" }]);
+  });
+
+  it("throws on a non-ok response", async () => {
+    global.fetch.mockResolvedValue(jsonResponse(false, { error: "boom" }));
+    await expect(getNews()).rejects.toThrow("boom");
+    expect(global.fetch).toHaveBeenCalledWith("/api/news");
   });
 });

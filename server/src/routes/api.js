@@ -9,7 +9,7 @@ import {
   getHistory,
   getTransactions,
   getExchangeRate,
-  getNews,
+  getPortfolioNews,
   SNAPSHOT_FIELDS,
 } from "../ibkr.js";
 
@@ -226,18 +226,53 @@ api.get("/fields", (req, res) => {
   res.json(SNAPSHOT_FIELDS);
 });
 
+// Headlines arrive prefixed with the instruments they cover and the source
+// code, e.g. "AMZN,GOOGL - BZKR Amazon and Alphabet climb on...". The source
+// code in the prefix always duplicates the article's own `source` field, so
+// the whole prefix is stripped and the tickers exposed as a list instead.
+//
+// This prefix is the ONLY per-instrument attribution available: the API's own
+// `tickers` field is null on every article the gateway returns. Some feeds may
+// not follow the convention, so a non-matching headline is passed through
+// whole with an empty ticker list rather than being mangled.
+const HEADLINE_PREFIX = /^([A-Z0-9.]{1,6}(?:,[A-Z0-9.]{1,6})*) - ([A-Z0-9-]{2,10}) (.+)$/s;
+
+// Some providers (notably the non-English RSS feeds) escape their headlines as
+// HTML character references — "&#xB144;" — which the client would otherwise
+// render literally, since React escapes the strings it interpolates. Decode
+// here so headlines are plain text by the time they leave the API.
+const NAMED_ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+
+function decodeEntities(text) {
+  return text.replace(/&(?:#[xX]([0-9a-fA-F]+)|#(\d+)|([a-zA-Z]+));/g, (match, hex, dec, name) => {
+    if (name) return NAMED_ENTITIES[name.toLowerCase()] ?? match;
+    const code = parseInt(hex ?? dec, hex ? 16 : 10);
+    // Lone surrogates and out-of-range code points would throw; keep the raw
+    // text in that case rather than failing the whole request.
+    if (!Number.isFinite(code) || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) {
+      return match;
+    }
+    return String.fromCodePoint(code);
+  });
+}
+
 function normalizeNewsArticle(article) {
+  const raw = article.headline ?? "";
+  const match = raw.match(HEADLINE_PREFIX);
   return {
     id: article.id,
-    provider: article.providerCode,
-    headline: article.headline,
-    time: article.time,
+    provider: article.provider,
+    headline: decodeEntities(match ? match[3] : raw),
+    tickers: match ? match[1].split(",") : [],
+    // displayTime is when the story ran; receiptTime is when IBKR ingested it.
+    // Prefer the former, fall back for providers that only send the latter.
+    time: article.displayTime || article.receiptTime,
   };
 }
 
-api.get("/news/:conid", async (req, res, next) => {
+api.get("/news", async (req, res, next) => {
   try {
-    const articles = await getNews(req.params.conid);
+    const articles = await getPortfolioNews();
     res.json(articles.map(normalizeNewsArticle));
   } catch (err) {
     next(err);

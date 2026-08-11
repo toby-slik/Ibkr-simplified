@@ -131,18 +131,100 @@ export async function getHistory(conid, periodKey) {
   );
 }
 
-export async function getNews(conid) {
-  const data = await gatewayFetch(`/iserver/news/conid/${conid}`);
-  return data?.articles || [];
+// News is portfolio-wide, not per-instrument, and that is a gateway
+// limitation rather than a choice:
+//
+//   /iserver/news/conid/{conid}  -> 404, the path does not exist
+//   /iserver/news/top?conids=... -> 503, persistently (needs a news feed
+//                                   subscription this account doesn't carry)
+//   /iserver/news/portfolio      -> 200, the only one that works
+//
+// /iserver/news/portfolio returns { news: [...] } covering all holdings at
+// once. Each article has a `tickers` field, but it is null on every article in
+// practice — the symbols are instead embedded in the headline as a
+// "AMZN,GOOGL - BZKR " prefix, which normalizeNewsArticle (api.js) parses out.
+// That prefix is what makes per-stock filtering possible at all.
+//
+// Articles carry `displayTime` as a GMT string ("YYYYMMDD-HH:MM:SS"), not an
+// epoch.
+export async function getPortfolioNews() {
+  const data = await gatewayFetch("/iserver/news/portfolio");
+  return data?.news || [];
+}
+
+export async function reauthenticate() {
+  return gatewayFetch("/iserver/reauthenticate", { method: "POST" });
+}
+
+// One pass of session upkeep. Returns what it did, which is what makes this
+// testable — the interval below is just a timer around it.
+//
+// Two different things expire, and only one of them needs help:
+//
+//   - The SSO token (`ssoExpires` in the tickle response) counts down from 10
+//     minutes and renews ITSELF. Neither /tickle nor /sso/validate resets it,
+//     and it is not a problem: it drops to ~0 and jumps back to 600000 with
+//     the session still authenticated. Don't chase it.
+//   - The brokerage session times out after roughly 6 minutes idle. That is
+//     what /tickle holds open, hence the 55s interval.
+//
+// If the brokerage session drops anyway, /iserver/reauthenticate revives it
+// without a password, as long as the SSO session is still good. It cannot help
+// when another login (mobile, TWS, Client Portal web) has taken the session
+// over — `competing` — because that session now owns the connection, nor when
+// IBKR force-expires the login after ~24h. Both need a human at
+// https://localhost:5000.
+export async function maintainSession() {
+  let status;
+  try {
+    const body = await tickle();
+    status = body?.iserver?.authStatus;
+  } catch {
+    // The gateway itself is unreachable (not running, or restarting). There is
+    // nothing to re-authenticate against, so wait for the next tick.
+    return "gateway-unreachable";
+  }
+
+  // A tickle that comes back authenticated is the healthy path.
+  if (status?.authenticated) return "ok";
+
+  // Some gateway builds answer /tickle with a bare body and no authStatus.
+  // Treat that as "no news is good news" rather than reauthenticating blindly.
+  if (!status) return "unknown";
+
+  if (status.competing) return "competing";
+
+  try {
+    await reauthenticate();
+    return "reauthenticated";
+  } catch {
+    return "reauth-failed";
+  }
 }
 
 let tickleInterval = null;
+let lastOutcome = null;
 
 export function startTickleLoop() {
   if (tickleInterval) return;
   tickleInterval = setInterval(() => {
-    tickle().catch(() => {
-      // Session likely expired; auth-status endpoint will surface this to the frontend.
+    maintainSession().then((outcome) => {
+      // Only log transitions. At 55s a tick, logging every pass would bury the
+      // one line that matters under ~1500 "ok"s a day.
+      if (outcome === lastOutcome) return;
+      lastOutcome = outcome;
+      if (outcome === "reauthenticated") {
+        console.log("IBKR session had dropped; re-authenticated it.");
+      } else if (outcome === "competing") {
+        console.error(
+          "IBKR session taken over by another login (mobile app, TWS, or Client Portal). " +
+            "Log in again at https://localhost:5000 to reclaim it."
+        );
+      } else if (outcome === "reauth-failed") {
+        console.error(
+          "IBKR session dropped and could not be revived — log in at https://localhost:5000."
+        );
+      }
     });
   }, 55_000);
 }

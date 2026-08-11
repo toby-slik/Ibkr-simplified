@@ -154,14 +154,45 @@ test("GET /api/history/:conid defaults to the 1m period", async () => {
   assert.equal(body.data.length, 22);
 });
 
-test("GET /api/news/:conid returns normalized headlines", async () => {
-  const { status, body } = await get("/api/news/265598");
+test("GET /api/news returns normalized portfolio headlines", async () => {
+  const { status, body } = await get("/api/news");
   assert.equal(status, 200);
-  assert.equal(body.length, 2);
-  assert.equal(body[0].id, "N265598-1");
-  assert.equal(body[0].provider, "DJNL");
-  assert.equal(body[0].headline, fx.news(265598).articles[0].headline);
+  assert.equal(body.length, 4);
+  assert.equal(body[0].id, "DJ001$abc12345");
+  assert.equal(body[0].provider, "Dow Jones Global News");
   assert.equal(body[0].time, "20260809-13:45:00");
+});
+
+test("GET /api/news falls back to receiptTime when displayTime is absent", async () => {
+  const { body } = await get("/api/news");
+  assert.equal(body[1].time, "20260808-09:12:00");
+});
+
+// The "AMZN,GOOGL - DJNL " prefix is the only per-instrument attribution the
+// feed carries; the API's own tickers field is null on every article.
+test("GET /api/news splits the ticker prefix off the headline", async () => {
+  const { body } = await get("/api/news");
+  assert.deepEqual(body[0].tickers, ["AMZN", "GOOGL"]);
+  assert.equal(body[0].headline, "Company reports stronger-than-expected quarterly earnings");
+});
+
+test("GET /api/news handles a hyphenated source code in the prefix", async () => {
+  const { body } = await get("/api/news");
+  assert.deepEqual(body[1].tickers, ["MSFT"]);
+  assert.equal(body[1].headline, "Analysts raise price target after product launch");
+});
+
+test("GET /api/news decodes HTML character references in headlines", async () => {
+  const { body } = await get("/api/news");
+  assert.deepEqual(body[2].tickers, ["SPCX"]);
+  assert.equal(body[2].headline, "설명 & 시장");
+  assert.ok(!body[2].headline.includes("&#x"), "no raw entities should reach the client");
+});
+
+test("GET /api/news passes through a headline with no ticker prefix", async () => {
+  const { body } = await get("/api/news");
+  assert.deepEqual(body[3].tickers, []);
+  assert.equal(body[3].headline, "Market wrap: indices close mixed");
 });
 
 test("GET /api/allocation passes the gateway response through", async () => {
@@ -203,4 +234,72 @@ test("an empty gateway response body yields null rather than throwing", async ()
   const { status, body } = await get("/api/auth-status");
   assert.equal(status, 200);
   assert.equal(body, null);
+});
+
+// maintainSession() is what the tickle loop runs every 55s. It is exercised
+// directly rather than through the interval so the tests don't wait on a timer.
+// Each case restores the healthy auth state, since the mock gateway is shared
+// for the life of the suite.
+test("maintainSession leaves a healthy session alone", async () => {
+  const { maintainSession } = await import("../src/ibkr.js");
+  const before = gateway.calls.reauthenticate;
+  assert.equal(await maintainSession(), "ok");
+  assert.equal(gateway.calls.reauthenticate, before, "a live session must not be reauthenticated");
+});
+
+test("maintainSession revives a dropped session", async () => {
+  const { maintainSession } = await import("../src/ibkr.js");
+  const before = gateway.calls.reauthenticate;
+  gateway.setTickleAuth({ authenticated: false, competing: false });
+  try {
+    assert.equal(await maintainSession(), "reauthenticated");
+    assert.equal(gateway.calls.reauthenticate, before + 1);
+  } finally {
+    gateway.setTickleAuth({ authenticated: true, competing: false });
+  }
+});
+
+// Another login owns the session, so re-authenticating would fight it rather
+// than fix anything — only a human at the gateway can reclaim it.
+test("maintainSession does not fight a competing login", async () => {
+  const { maintainSession } = await import("../src/ibkr.js");
+  const before = gateway.calls.reauthenticate;
+  gateway.setTickleAuth({ authenticated: false, competing: true });
+  try {
+    assert.equal(await maintainSession(), "competing");
+    assert.equal(gateway.calls.reauthenticate, before);
+  } finally {
+    gateway.setTickleAuth({ authenticated: true, competing: false });
+  }
+});
+
+test("maintainSession treats a tickle with no authStatus as no news", async () => {
+  const { maintainSession } = await import("../src/ibkr.js");
+  const before = gateway.calls.reauthenticate;
+  gateway.setTickleAuth(null);
+  try {
+    assert.equal(await maintainSession(), "unknown");
+    assert.equal(gateway.calls.reauthenticate, before, "must not reauthenticate blindly");
+  } finally {
+    gateway.setTickleAuth({ authenticated: true, competing: false });
+  }
+});
+
+test("maintainSession reports an unreachable gateway without reauthenticating", async () => {
+  const { maintainSession } = await import("../src/ibkr.js");
+  const before = gateway.calls.reauthenticate;
+  gateway.failWithStatus("/tickle", 502, "gateway down");
+  assert.equal(await maintainSession(), "gateway-unreachable");
+  assert.equal(gateway.calls.reauthenticate, before);
+});
+
+test("maintainSession reports a failed revival rather than throwing", async () => {
+  const { maintainSession } = await import("../src/ibkr.js");
+  gateway.setTickleAuth({ authenticated: false, competing: false });
+  gateway.failWithStatus("/iserver/reauthenticate", 500, "no");
+  try {
+    assert.equal(await maintainSession(), "reauth-failed");
+  } finally {
+    gateway.setTickleAuth({ authenticated: true, competing: false });
+  }
 });

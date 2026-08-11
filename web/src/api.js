@@ -17,4 +17,6 @@ export const getQuote = (conid) => get(`/quote/${conid}`);
 export const getQuotes = (conids) => get(`/quotes?conids=${conids.join(",")}`);
 export const getHistory = (conid, period) => get(`/history/${conid}?period=${period}`);
 export const getTrades = (conid) => get(`/trades/${conid}`);
-export const getNews = (conid) => get(`/news/${conid}`);
+// Portfolio-wide, not per-conid — IBKR exposes no working per-instrument
+// news endpoint. See getPortfolioNews in server/src/ibkr.js.
+export const getNews = () => get("/news");

@@ -21,6 +21,8 @@ running and you need to be logged in through it.
 3. Start it:
    - Windows: `bin\run.bat root\conf.yaml`
    - Mac/Linux: `bin/run.sh root/conf.yaml`
+     cd clientportal.gw
+     bin\run.bat root\conf.yaml
 4. Open **https://localhost:5000** in your browser. You'll get a security
    warning because the gateway uses a self-signed certificate — this is
    expected for a local-only connection; accept it and continue.
