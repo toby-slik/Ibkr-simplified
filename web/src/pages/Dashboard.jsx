@@ -7,6 +7,7 @@ import PerformanceChart from "../components/PerformanceChart.jsx";
 import HoldingsTable from "../components/HoldingsTable.jsx";
 import MoversList from "../components/MoversList.jsx";
 import NewsList from "../components/NewsList.jsx";
+import AiNewsSummary from "../components/AiNewsSummary.jsx";
 
 export default function Dashboard() {
   const [positions, setPositions] = useState(null);
@@ -135,6 +136,8 @@ export default function Dashboard() {
         <h2>Holdings</h2>
         <HoldingsTable positions={positions} totalBaseValue={totalStockValue} />
       </div>
+
+      <AiNewsSummary />
 
       <div className="card">
         <h2>Portfolio News</h2>

@@ -1,18 +1,23 @@
 import test, { before, after, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { startMockGateway } from "./mock-gateway.mjs";
+import { startMockGemini } from "./mock-gemini.mjs";
 import * as fx from "./fixtures.mjs";
 
 // server/src/ibkr.js resolves GATEWAY_BASE at module load, so the gateway must
 // be running and IBKR_GATEWAY_URL set BEFORE the app is imported. Hence the
 // dynamic import inside before() rather than a static import at the top.
 let gateway;
+let gemini;
 let server;
 let baseUrl;
 
 before(async () => {
   gateway = await startMockGateway();
+  gemini = await startMockGemini();
   process.env.IBKR_GATEWAY_URL = gateway.baseUrl;
+  process.env.GEMINI_API_KEY = "test-gemini-key";
+  process.env.GEMINI_API_BASE_URL = gemini.baseUrl;
 
   const { createApp } = await import("../src/app.js");
   server = await new Promise((resolve) => {
@@ -24,12 +29,14 @@ before(async () => {
 after(async () => {
   await new Promise((resolve) => server.close(resolve));
   await gateway.close();
+  await gemini.close();
 });
 
 // Failures are per-path overrides on the mock gateway (mock-gateway.mjs); clear
 // them after every test so a forced failure can't leak into an unrelated case.
 afterEach(() => {
   gateway.clearFailures();
+  gemini.reset();
 });
 
 async function get(path) {
@@ -211,6 +218,52 @@ test("GET /api/news drops non-English headlines", async () => {
     body.some((a) => a.id === "RT005$mno24680"),
     "the English Reuters article from the same provider must survive"
   );
+});
+
+test("GET /api/ai/news-summary sends only normalized headlines to Gemini", async () => {
+  const { status, body } = await get("/api/ai/news-summary?refresh=1");
+  assert.equal(status, 200);
+  assert.equal(body.articleCount, 4);
+  assert.equal(body.model, "gemini-3.6-flash");
+  assert.equal(body.highlights[0].tickers[0], "AMZN");
+
+  assert.equal(gemini.requests.length, 1);
+  const request = gemini.requests[0];
+  assert.equal(request.path, "/v1beta/models/gemini-3.6-flash:generateContent");
+  assert.equal(request.headers["x-goog-api-key"], "test-gemini-key");
+  const payload = JSON.stringify(request.body);
+  assert.match(payload, /stronger-than-expected quarterly earnings/);
+  assert.doesNotMatch(payload, /DU0000000/);
+  assert.doesNotMatch(payload, /mktValue|avgCost|position/);
+});
+
+test("GET /api/ai/news-summary reuses a recent summary", async () => {
+  await get("/api/ai/news-summary?refresh=1");
+  const { status } = await get("/api/ai/news-summary");
+  assert.equal(status, 200);
+  assert.equal(gemini.requests.length, 1);
+});
+
+test("GET /api/ai/news-summary clearly reports a missing Gemini key", async () => {
+  const key = process.env.GEMINI_API_KEY;
+  delete process.env.GEMINI_API_KEY;
+  try {
+    const { status, body } = await get("/api/ai/news-summary");
+    assert.equal(status, 503);
+    assert.equal(body.code, "AI_NOT_CONFIGURED");
+    assert.match(body.error, /GEMINI_API_KEY/);
+    assert.equal(gemini.requests.length, 0);
+  } finally {
+    process.env.GEMINI_API_KEY = key;
+  }
+});
+
+test("a Gemini failure surfaces without exposing its response body", async () => {
+  gemini.failWithStatus(429);
+  const { status, body } = await get("/api/ai/news-summary?refresh=1");
+  assert.equal(status, 502);
+  assert.equal(body.error, "Gemini request failed with status 429.");
+  assert.doesNotMatch(body.error, /mock Gemini failure/);
 });
 
 test("GET /api/allocation passes the gateway response through", async () => {

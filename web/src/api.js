@@ -4,7 +4,9 @@ async function get(path) {
   const res = await fetch(`${BASE}${path}`);
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    throw new Error(body.error || `Request failed: ${path}`);
+    const error = new Error(body.error || `Request failed: ${path}`);
+    error.code = body.code;
+    throw error;
   }
   return res.json();
 }
@@ -20,3 +22,5 @@ export const getTrades = (conid) => get(`/trades/${conid}`);
 // Portfolio-wide, not per-conid — IBKR exposes no working per-instrument
 // news endpoint. See getPortfolioNews in server/src/ibkr.js.
 export const getNews = () => get("/news");
+export const getAiNewsSummary = (refresh = false) =>
+  get(`/ai/news-summary${refresh ? "?refresh=1" : ""}`);

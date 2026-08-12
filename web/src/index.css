@@ -292,6 +292,135 @@ tr.row-link:hover {
   margin-top: 4px;
 }
 
+.ai-summary-card {
+  border-color: #bfdbfe;
+  background: linear-gradient(135deg, #ffffff 0%, #eff6ff 100%);
+}
+
+.ai-summary-heading,
+.ai-summary-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ai-summary-heading h2 {
+  margin-bottom: 0;
+  color: #1d4ed8;
+}
+
+.ai-badge {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #dbeafe;
+  color: #1d4ed8;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.ai-summary-note {
+  margin: 8px 0 18px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.ai-summary-state {
+  padding: 24px;
+  border: 1px dashed #93c5fd;
+  border-radius: 10px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.ai-summary-state p {
+  margin-top: 0;
+}
+
+.ai-overview {
+  margin: 0 0 16px;
+  font-size: 17px;
+  line-height: 1.55;
+}
+
+.ai-highlights {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.ai-highlight {
+  padding: 14px;
+  border: 1px solid #dbeafe;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.78);
+}
+
+.ai-highlight-title {
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.ai-highlight p {
+  margin: 6px 0 10px;
+  color: #374151;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.ai-tickers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ai-tickers span {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #e0e7ff;
+  color: #3730a3;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.ai-watch-list {
+  margin-top: 16px;
+}
+
+.ai-watch-list ul {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  color: #374151;
+  font-size: 14px;
+}
+
+.ai-watch-list li + li {
+  margin-top: 5px;
+}
+
+.ai-summary-footer {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid #dbeafe;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.secondary-btn {
+  border: 1px solid #93c5fd;
+  background: white;
+  color: #1d4ed8;
+  border-radius: 8px;
+  padding: 6px 10px;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+}
+
+.secondary-btn:hover {
+  background: #eff6ff;
+}
+
 .loading,
 .error-msg {
   padding: 40px;
@@ -344,6 +473,11 @@ tr.row-link:hover {
 
   .stock-header h1 {
     font-size: 22px;
+  }
+
+  .ai-summary-footer {
+    align-items: flex-start;
+    flex-direction: column;
   }
 
   .tab-btn {

@@ -12,10 +12,13 @@ import {
   getPortfolioNews,
   SNAPSHOT_FIELDS,
 } from "../ibkr.js";
+import { getGeminiModel, isGeminiConfigured, summarizeNews } from "../gemini.js";
 
 export const api = Router();
 
 let cachedAccount = null;
+let cachedAiNewsSummary = null;
+const AI_NEWS_SUMMARY_TTL_MS = 5 * 60 * 1000;
 
 async function resolveAccount() {
   if (cachedAccount) return cachedAccount;
@@ -291,13 +294,60 @@ function normalizeNewsArticle(article) {
   };
 }
 
+async function getNormalizedNews() {
+  const articles = await getPortfolioNews();
+  // Filter after normalizing, not before: the language test has to run on
+  // decoded text, since the non-English feeds are exactly the ones that
+  // arrive HTML-escaped ("&#xB144;" reads as pure ASCII).
+  return articles.map(normalizeNewsArticle).filter((article) => isEnglish(article.headline));
+}
+
 api.get("/news", async (req, res, next) => {
   try {
-    const articles = await getPortfolioNews();
-    // Filter after normalizing, not before: the language test has to run on
-    // decoded text, since the non-English feeds are exactly the ones that
-    // arrive HTML-escaped ("&#xB144;" reads as pure ASCII).
-    res.json(articles.map(normalizeNewsArticle).filter((a) => isEnglish(a.headline)));
+    res.json(await getNormalizedNews());
+  } catch (err) {
+    next(err);
+  }
+});
+
+api.get("/ai/news-summary", async (req, res, next) => {
+  try {
+    if (!isGeminiConfigured()) {
+      return res.status(503).json({
+        code: "AI_NOT_CONFIGURED",
+        error:
+          "AI news summary is not configured. Add GEMINI_API_KEY to the root .env file " +
+          "and restart the server.",
+      });
+    }
+
+    const articles = await getNormalizedNews();
+    const model = getGeminiModel();
+    const signature = `${model}:${articles.map((article) => article.id).join(",")}`;
+    const cacheIsFresh =
+      cachedAiNewsSummary?.signature === signature &&
+      Date.now() - cachedAiNewsSummary.createdAt < AI_NEWS_SUMMARY_TTL_MS;
+    if (req.query.refresh !== "1" && cacheIsFresh) {
+      return res.json(cachedAiNewsSummary.value);
+    }
+
+    const generatedAt = new Date().toISOString();
+    const summary =
+      articles.length > 0
+        ? await summarizeNews(articles)
+        : {
+            overview: "There is no recent portfolio news to summarize.",
+            highlights: [],
+            watchFor: [],
+          };
+    const value = {
+      ...summary,
+      articleCount: articles.length,
+      generatedAt,
+      model,
+    };
+    cachedAiNewsSummary = { signature, createdAt: Date.now(), value };
+    res.json(value);
   } catch (err) {
     next(err);
   }

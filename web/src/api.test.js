@@ -9,6 +9,7 @@ import {
   getHistory,
   getTrades,
   getNews,
+  getAiNewsSummary,
 } from "./api.js";
 
 function jsonResponse(ok, body) {
@@ -156,5 +157,30 @@ describe("getNews", () => {
     global.fetch.mockResolvedValue(jsonResponse(false, { error: "boom" }));
     await expect(getNews()).rejects.toThrow("boom");
     expect(global.fetch).toHaveBeenCalledWith("/api/news");
+  });
+});
+
+describe("getAiNewsSummary", () => {
+  it("requests a cached AI news summary by default", async () => {
+    global.fetch.mockResolvedValue(jsonResponse(true, { overview: "Markets were mixed." }));
+    const result = await getAiNewsSummary();
+    expect(global.fetch).toHaveBeenCalledWith("/api/ai/news-summary");
+    expect(result).toEqual({ overview: "Markets were mixed." });
+  });
+
+  it("can force the server to refresh the summary", async () => {
+    global.fetch.mockResolvedValue(jsonResponse(true, { overview: "Fresh summary." }));
+    await getAiNewsSummary(true);
+    expect(global.fetch).toHaveBeenCalledWith("/api/ai/news-summary?refresh=1");
+  });
+
+  it("preserves the server error code for the not-configured state", async () => {
+    global.fetch.mockResolvedValue(
+      jsonResponse(false, { code: "AI_NOT_CONFIGURED", error: "Add GEMINI_API_KEY." })
+    );
+    await expect(getAiNewsSummary()).rejects.toMatchObject({
+      code: "AI_NOT_CONFIGURED",
+      message: "Add GEMINI_API_KEY.",
+    });
   });
 });

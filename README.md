@@ -4,9 +4,12 @@ A beginner-friendly view of your Interactive Brokers portfolio: holdings,
 winners/losers, allocation pie charts, and per-stock detail with a price
 chart and key stats (P/E, EPS, 52-week range, dividend yield).
 
-This is a presentation layer only — all data comes live from your own IBKR
-account via IBKR's official Client Portal Gateway. Nothing is stored; no
-credentials touch this app (you log in directly on IBKR's own page).
+This is a presentation layer — portfolio data comes live from your own IBKR
+account via IBKR's official Client Portal Gateway. The app does not persist
+portfolio data, and no IBKR credentials touch it (you log in directly on
+IBKR's own page). If you enable the optional AI summary, recent news headlines
+and their public metadata are sent to Gemini and the result is cached in server
+memory for five minutes; account IDs, balances, and positions are not sent.
 
 ## 1. Run IBKR's Client Portal Gateway
 
@@ -32,6 +35,11 @@ running and you need to be logged in through it.
    lasts about 24 hours; when it expires, just repeat steps 4–5.
 
 ## 2. Start the backend
+
+To enable the AI news summary, copy `.env.example` to `.env` in the project
+root and add your Gemini API key. The key is read only by the backend and is
+never sent to the browser. Without it, the rest of the dashboard still works
+and the AI section explains that it is not configured.
 
 ```bash
 cd server
@@ -62,6 +70,8 @@ logged in, you'll see a banner linking back to https://localhost:5000.
 - `web/` — React (Vite) frontend. Dashboard shows totals, winners/losers,
   allocation pie charts, and a holdings table. Clicking a holding opens a
   stock detail page with a price chart (switchable period) and key stats.
+- The AI news summary sends only normalized news headlines and their public
+  metadata to Gemini. It does not send account IDs, balances, or positions.
 
 ## Notes
 
